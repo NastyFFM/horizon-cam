@@ -25,13 +25,27 @@
   .modes button { flex: 1 1 auto; padding: 8px; font-size: 14px; }
   .modes button + button { border-left: 1px solid var(--line); }
   .modes button[aria-pressed=true] { background: var(--accent); color: #1b1400; font-weight: 600; }
-  #start, #record { padding: 0 28px; border-radius: 999px; font-weight: 600; background: var(--accent); color: #1b1400; }
-  #record { background: var(--rec); color: #240300; }
+  #record { padding: 0 28px; border-radius: 999px; font-weight: 600; background: var(--rec); color: #240300; }
   label { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 480px; font-size: 14px; }
   label input { flex: 1; min-width: 0; accent-color: var(--accent); }
   details { width: 100%; max-width: 480px; font-size: 14px; color: var(--dim); }
   summary { cursor: pointer; padding: 4px 0; }
   a { color: var(--accent); }
+  .plain { padding: 0 16px; text-decoration: underline; text-underline-offset: 3px; }
+  #coach { display: grid; gap: 8px; justify-items: center; width: 100%; max-width: 480px; text-align: center; }
+  #coach h2 { margin: 0; font-size: 22px; line-height: 1.2; }
+  #coach p { margin: 0; font-size: 17px; }
+  progress { width: 100%; height: 8px; accent-color: var(--accent); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .primary { padding: 0 28px; border-radius: 999px; font-weight: 600; background: var(--accent); color: #1b1400; }
+  #arrow { position: absolute; width: min(56vmin, 260px); filter: drop-shadow(0 2px 8px #000a); pointer-events: none; }
+  #arrow.left { transform: scaleX(-1); }
+  #arrow .phone { transform-origin: 100px 100px; animation: turn 2s ease-in-out infinite; }
+  @keyframes turn { 0%, 15% { transform: rotate(0); } 70%, 100% { transform: rotate(80deg); } }
+  @media (prefers-reduced-motion: reduce) { #arrow .phone { animation: none; } }
+  #labels { position: absolute; left: 0; right: 0; display: grid; grid-template-columns: 1fr 1fr; justify-items: center; font-weight: 600; font-size: 14px; }
+  #labels span { padding: 4px 10px; border-radius: 6px; background: #000b; }
+  #labels span + span { background: var(--accent); color: #1b1400; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -39,23 +53,38 @@
 <main>
   <canvas id="canvas" hidden aria-label="Kameravorschau"></canvas>
   <video id="video" playsinline muted></video>
+  <svg id="arrow" viewBox="0 0 200 200" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+    <g class="phone" stroke="#fff" stroke-width="6"><rect x="72" y="50" width="56" height="100" rx="9" fill="#0008"/><path d="M94 61h12"/></g>
+    <path d="M62 22A87 87 0 0 1 187 100M171 84l16 17 13-19" stroke="#ffc53d" stroke-width="10"/>
+  </svg>
+  <div id="labels" hidden><span>Normale Kamera</span><span>Horizontal Lock</span></div>
   <div id="intro">
     <h1>Horizon Cam</h1>
     <p>Selfie-Video mit geradem Horizont. Am Handy arbeitet der Lock mit den Bewegungssensoren, am Rechner simulierst du die Neigung.</p>
-    <button id="start">Kamera starten</button>
+    <button id="demo" class="primary">Horizontal-Lock-Demo starten</button>
+    <button id="start" class="plain">Direkt zur Kamera</button>
     <p>Bild und Ton bleiben auf deinem Gerät.</p>
   </div>
 </main>
 <footer>
-  <p id="status" role="status"></p>
+  <div id="coach" hidden>
+    <div role="status"><h2 id="coachTitle"></h2><p id="coachText"></p></div>
+    <progress id="coachProgress" max="1" value="0" aria-label="Drehung erkannt"></progress>
+    <div class="row">
+      <button id="coachAgain" class="plain">Nochmal</button>
+      <button id="coachEnd" class="plain">Demo überspringen</button>
+    </div>
+  </div>
+  <p id="status"></p>
   <label id="simRow" hidden>Neigung simulieren <input id="sim" type="range" min="-180" max="180" value="0"></label>
-  <div class="modes" role="group" aria-label="Modus">
+  <div id="modes" class="modes" role="group" aria-label="Modus">
     <button data-mode="off" aria-pressed="false">Aus</button>
     <button data-mode="lock" aria-pressed="true">Horizontal Lock</button>
     <button data-mode="plus" aria-pressed="false">Horizontal Lock Plus</button>
   </div>
   <button id="record" disabled>Aufnahme starten</button>
   <a id="save" hidden>Video speichern</a>
+  <button id="replayDemo" class="plain" hidden>Demo zeigen</button>
   <details id="tuning" hidden>
     <summary>Feinabstimmung</summary>
     <label>Zeitversatz <input id="sync" type="range" min="-100" max="100" value="0"></label>
@@ -129,7 +158,7 @@ function viewAt(t, steadied) {
   const key = steadied ? 'steadyRoll' : 'roll';
   const angle = a[key] + f * wrap(b[key] - a[key]);
   // Sensors count from the phone's portrait edge, the video from the current screen edge.
-  const o = (screen.orientation?.angle ?? window.orientation ?? 0) * PI / 180;
+  const o = screenAngle();
   if (!steadied) return { roll: wrap(angle - o), sx: 0, sy: 0 };
   const x = mix('sx'), y = mix('sy');
   return { roll: wrap(angle - o), sx: x * cos(o) - y * sin(o), sy: x * sin(o) + y * cos(o) };
@@ -189,13 +218,24 @@ function initGl() {
 
 let mode = 'lock', message = '', lastStatus = 0;
 
+const screenAngle = () => (screen.orientation?.angle ?? window.orientation ?? 0) * PI / 180;
+/** Phone tilt in radians, or the slider where there are no sensors. */
+const tiltNow = () => history.length ? roll : $('sim').value * PI / 180;
+
+function paint(source, sw, sh, view, crop, x = 0, width = canvas.width) {
+  const short = min(sw, sh), w = sw / short, h = sh / short;
+  // ponytail: browsers hide the focal length; 0.735 x the long side fits the S24 Ultra, the slider covers the rest.
+  const focal = 0.735 * max(w, h) * $('focal').value / 100;
+  gl.viewport(x, 0, width, canvas.height);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, source);
+  gl.uniformMatrix4fv(matrixLocation, false, cropMatrix(view, crop, focal, w, h, width / canvas.height));
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
 function draw(now, frame) {
   schedule();
   if (video.readyState < 2) return;
-  const short = min(video.videoWidth, video.videoHeight);
-  const w = video.videoWidth / short, h = video.videoHeight / short;
-  // ponytail: browsers hide the focal length; 0.735 x the long side fits the S24 Ultra, the slider covers the rest.
-  const focal = 0.735 * max(w, h) * $('focal').value / 100;
+  if (demo?.compare) return paintComparison(now);
   let view, crop = mode;
   if (history.length) {
     // captureTime is exact where it exists; otherwise assume a typical 50 ms camera delay.
@@ -203,23 +243,126 @@ function draw(now, frame) {
     view = viewAt(t, mode === 'plus');
   } else {
     // No sensors: "Aus" shows the simulated tilt, the lock modes show it corrected.
-    const tilt = $('sim').value * PI / 180;
+    const tilt = tiltNow();
     view = { roll: mode === 'off' ? tilt : 0, sx: 0, sy: 0 };
     if (mode === 'off' && tilt) crop = 'lock';
   }
-  gl.viewport(0, 0, canvas.width, canvas.height);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
-  gl.uniformMatrix4fv(matrixLocation, false, cropMatrix(view, crop, focal, w, h, canvas.width / canvas.height));
-  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  paint(video, video.videoWidth, video.videoHeight, view, crop);
+  if (demo) return coach(now, view);
 
   if (now - lastStatus > 200) {
     lastStatus = now;
-    const tilt = history.length ? Math.round(roll * 180 / PI) : $('sim').value;
+    const tilt = Math.round(tiltNow() * 180 / PI);
     const time = recorder ? `● ${Math.floor((performance.now() - recordingSince) / 1000)} s · ` : '';
     $('status').textContent = `${time}Neigung ${tilt}°${message ? ' · ' + message : ''}`;
   }
 }
 const schedule = () => video.requestVideoFrameCallback ? video.requestVideoFrameCallback(draw) : requestAnimationFrame(draw);
+
+// ---- Guided demo ----
+// While turning, the screen turns along, so the live picture alone hides the difference. The demo therefore
+// keeps the frames of the second turn and replays them side by side, with and without lock.
+const TURN = 45 * PI / 180, UPRIGHT = 12 * PI / 180;
+const STEPS = [
+  { mode: 'off', goal: 'up', title: 'Los geht’s.', text: 'Halte dein Handy aufrecht vor dich.', sim: 'Stell den Regler in die Mitte.' },
+  { mode: 'off', goal: 'turn', title: 'Das ist deine normale Kamera.', text: 'Dreh jetzt dein Handy zur Seite.', sim: 'Kipp sie jetzt mit dem Regler zur Seite.' },
+  { mode: 'off', goal: 'up', title: 'Drehung erkannt!', text: 'Im fertigen Video liegt dein Bild jetzt schief. Dreh das Handy wieder zurück.', sim: 'Dein Bild liegt schief. Stell den Regler wieder in die Mitte.' },
+  { mode: 'lock', goal: 'turn', keep: true, title: 'Jetzt mit Horizontal Lock.', text: 'Dreh dein Handy noch einmal genauso.', sim: 'Kipp die Kamera noch einmal genauso.' },
+  { mode: 'lock', goal: 'up', keep: true, title: 'Wieder erkannt!', text: 'Diesmal bleibt dein Video gerade. Dreh das Handy zurück, dann siehst du den Vergleich.', sim: 'Dein Bild bleibt gerade. Stell den Regler zurück, dann siehst du den Vergleich.' },
+];
+let demo = null; // { step, since, reached, clip, compare }
+
+function setMode(next) {
+  mode = next;
+  for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', b.dataset.mode === next);
+}
+
+function startDemo() {
+  if (demo?.compare) canvas.width /= 2;
+  demo = { clip: [], compare: false };
+  for (const id of ['modes', 'record', 'save', 'replayDemo', 'tuning', 'labels', 'coachAgain']) $(id).hidden = true;
+  for (const id of ['coach', 'coachProgress']) $(id).hidden = false;
+  $('simRow').hidden = history.length > 0;
+  $('status').textContent = message;
+  $('coachEnd').textContent = 'Demo überspringen';
+  showStep(0);
+}
+
+function showStep(i) {
+  const step = STEPS[i];
+  Object.assign(demo, { step: i, since: performance.now(), reached: 0 });
+  setMode(step.mode);
+  $('coachTitle').textContent = step.title;
+  $('coachText').textContent = history.length ? step.text : step.sim;
+}
+
+function coach(now, view) {
+  const step = STEPS[demo.step], tilt = tiltNow(), size = abs(tilt);
+  if (step.keep) {
+    keepFrame(now, view, tilt);
+    // Still waiting for the turn: keep only half a second of lead-in.
+    if (step.goal === 'turn' && size < UPRIGHT) demo.clip.splice(0, demo.clip.length - 8);
+  }
+
+  // First turn: clockwise. On the way back: against the current tilt.
+  $('arrow').classList.toggle('left', step.goal === 'up' && tilt < 0);
+  $('arrow').toggleAttribute('hidden', step.goal === 'up' && size < UPRIGHT);
+  $('coachProgress').value = step.goal === 'turn' ? size / TURN : 1 - (size - UPRIGHT) / (TURN - UPRIGHT);
+
+  // Held for a moment, and the text stood long enough to read.
+  const done = step.goal === 'turn' ? size >= TURN : size <= UPRIGHT;
+  if (!done) { demo.reached = 0; return; }
+  demo.reached ||= performance.now();
+  if (performance.now() - demo.reached < 400 || performance.now() - demo.since < 2000) return;
+  if (demo.step + 1 < STEPS.length) showStep(demo.step + 1); else showComparison();
+}
+
+function keepFrame(now, view, tilt) {
+  const last = demo.clip.at(-1);
+  if (demo.clip.length >= 150 || (last && now - last.t < 60)) return; // about 10 s
+  const image = document.createElement('canvas');
+  const scale = 360 / min(video.videoWidth, video.videoHeight);
+  image.width = Math.round(video.videoWidth * scale);
+  image.height = Math.round(video.videoHeight * scale);
+  image.getContext('2d').drawImage(video, 0, 0, image.width, image.height);
+  // An unlocked camera is fixed to the phone, so undo what the browser's auto-rotation did to the picture.
+  demo.clip.push({ t: now, image, normal: history.length ? -screenAngle() : tilt, locked: view.roll });
+}
+
+function showComparison() {
+  demo.compare = true;
+  canvas.width *= 2;
+  $('arrow').toggleAttribute('hidden', true);
+  for (const id of ['coachProgress', 'simRow']) $(id).hidden = true;
+  for (const id of ['labels', 'coachAgain']) $(id).hidden = false;
+  $('coachTitle').textContent = 'Das ist der Unterschied.';
+  $('coachText').textContent = 'Beide Videos zeigen dieselbe Drehung. Nur mit Horizontal Lock bleibt das Bild gerade.';
+  $('coachEnd').textContent = 'Zur Kamera';
+}
+
+function paintComparison(now) {
+  const { clip } = demo, start = clip[0].t;
+  const t = start + (now - start) % (clip.at(-1).t - start + 800); // short pause before it repeats
+  const { image, normal, locked } = clip.findLast(f => f.t <= t) ?? clip[0];
+  const half = canvas.width / 2;
+  // Same crop on both sides. The canvas is mirrored by CSS, so "right" in GL appears on the left.
+  paint(image, image.width, image.height, { roll: normal, sx: 0, sy: 0 }, 'lock', half, half);
+  paint(image, image.width, image.height, { roll: locked, sx: 0, sy: 0 }, 'lock', 0, half);
+  $('labels').style.top = canvas.offsetTop + 8 + 'px';
+}
+
+function endDemo() {
+  if (demo?.compare) canvas.width /= 2;
+  demo = null;
+  for (const id of ['coach', 'labels']) $(id).hidden = true;
+  $('arrow').toggleAttribute('hidden', true);
+  for (const id of ['modes', 'record', 'replayDemo']) $(id).hidden = false;
+  $('simRow').hidden = history.length > 0;
+  $('tuning').hidden = !history.length;
+  setMode('lock');
+}
+$('coachAgain').onclick = $('replayDemo').onclick = startDemo;
+$('coachEnd').onclick = endDemo;
 
 // ---- Start ----
 let stream;
@@ -252,12 +395,12 @@ async function startSensors() {
     if (a?.x == null || r?.alpha == null) return;
     onMotion(e.timeStamp, [sign * a.x, sign * a.y, sign * a.z], [r.alpha * rad, r.beta * rad, r.gamma * rad]);
     $('simRow').hidden = true;
-    $('tuning').hidden = false;
+    $('tuning').hidden = !!demo;
   });
 }
 
-$('start').onclick = async () => {
-  $('start').disabled = true;
+async function start(withDemo) {
+  $('start').disabled = $('demo').disabled = true;
   message = '';
   try {
     await startSensors(); // first: iOS only allows the question right after the tap
@@ -278,20 +421,19 @@ $('start').onclick = async () => {
     canvas.hidden = false;
     $('record').disabled = !window.MediaRecorder;
     if (!window.MediaRecorder) message = 'Aufnahme wird hier nicht unterstützt';
-    setTimeout(() => { $('simRow').hidden = history.length > 0; }, 1000);
     schedule();
+    await new Promise(done => setTimeout(done, 1000)); // time for the first sensor event
+    if (withDemo) startDemo(); else endDemo();
   } catch (e) {
     stream?.getTracks().forEach(t => t.stop());
     $('status').textContent = e.name === 'NotAllowedError' ? 'Kamera nicht erlaubt. Bitte in den Browser-Einstellungen freigeben.'
       : e.name === 'NotFoundError' ? 'Keine Kamera gefunden.' : e.message;
-    $('start').disabled = false;
+    $('start').disabled = $('demo').disabled = false;
   }
-};
-
-for (const button of document.querySelectorAll('[data-mode]')) button.onclick = () => {
-  mode = button.dataset.mode;
-  for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', b === button);
-};
+}
+$('demo').onclick = () => start(true);
+$('start').onclick = () => start(false);
+for (const button of document.querySelectorAll('[data-mode]')) button.onclick = () => setMode(button.dataset.mode);
 
 // ---- Recording ----
 let recorder = null, recordingSince = 0;
@@ -316,10 +458,12 @@ $('record').onclick = () => {
       link.hidden = false;
       recorder = null;
       $('record').textContent = 'Aufnahme starten';
+      $('replayDemo').disabled = false;
     };
     recorder.start(1000);
     recordingSince = performance.now();
     $('save').hidden = true;
+    $('replayDemo').disabled = true;
     $('record').textContent = 'Aufnahme stoppen';
   } catch (e) {
     recorder = null;
