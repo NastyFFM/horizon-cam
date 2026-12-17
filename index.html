@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0f12">
+<title>Horizon Cam</title>
+<style>
+  :root { color-scheme: dark; --bg:#0d0f12; --panel:#171a1f; --line:#343a43; --text:#f1f3f5; --dim:#a9b1bb; --accent:#ffc53d; --rec:#ff5147; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; height: 100dvh; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, sans-serif; }
+  main { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; }
+  canvas { max-width: 100%; max-height: 100%; transform: scaleX(-1); } /* mirrored preview, un-mirrored file */
+  video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  #intro { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; }
+  #intro h1 { margin: 0; font-size: 32px; letter-spacing: -.02em; }
+  #intro p { margin: 0; max-width: 36ch; color: var(--dim); }
+  footer { display: grid; gap: 10px; justify-items: center; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--panel); }
+  #status { margin: 0; min-height: 1.4em; color: var(--dim); font-size: 14px; text-align: center; font-variant-numeric: tabular-nums; }
+  .modes { display: flex; width: 100%; max-width: 480px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  button { font: inherit; color: inherit; cursor: pointer; min-height: 44px; border: 0; background: none; }
+  button:disabled { opacity: .4; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .modes button { flex: 1 1 auto; padding: 8px; font-size: 14px; }
+  .modes button + button { border-left: 1px solid var(--line); }
+  .modes button[aria-pressed=true] { background: var(--accent); color: #1b1400; font-weight: 600; }
+  #start, #record { padding: 0 28px; border-radius: 999px; font-weight: 600; background: var(--accent); color: #1b1400; }
+  #record { background: var(--rec); color: #240300; }
+  label { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 480px; font-size: 14px; }
+  label input { flex: 1; min-width: 0; accent-color: var(--accent); }
+  details { width: 100%; max-width: 480px; font-size: 14px; color: var(--dim); }
+  summary { cursor: pointer; padding: 4px 0; }
+  a { color: var(--accent); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="canvas" hidden aria-label="Kameravorschau"></canvas>
+  <video id="video" playsinline muted></video>
+  <div id="intro">
+    <h1>Horizon Cam</h1>
+    <p>Selfie-Video mit geradem Horizont. Am Handy arbeitet der Lock mit den Bewegungssensoren, am Rechner simulierst du die Neigung.</p>
+    <button id="start">Kamera starten</button>
+    <p>Bild und Ton bleiben auf deinem Gerät.</p>
+  </div>
+</main>
+<footer>
+  <p id="status" role="status"></p>
+  <label id="simRow" hidden>Neigung simulieren <input id="sim" type="range" min="-180" max="180" value="0"></label>
+  <div class="modes" role="group" aria-label="Modus">
+    <button data-mode="off" aria-pressed="false">Aus</button>
+    <button data-mode="lock" aria-pressed="true">Horizontal Lock</button>
+    <button data-mode="plus" aria-pressed="false">Horizontal Lock Plus</button>
+  </div>
+  <button id="record" disabled>Aufnahme starten</button>
+  <a id="save" hidden>Video speichern</a>
+  <details id="tuning" hidden>
+    <summary>Feinabstimmung</summary>
+    <label>Zeitversatz <input id="sync" type="range" min="-100" max="100" value="0"></label>
+    <label>Stärke (Plus) <input id="focal" type="range" min="50" max="150" value="100"></label>
+  </details>
+</footer>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const { hypot, sin, cos, tan, atan, atan2, sqrt, min, max, abs, PI } = Math;
+const clamp = (x, a, b) => min(b, max(a, x));
+const wrap = a => atan2(sin(a), cos(a));
+
+// ---- Horizon tracking. Same maths and tuning as Horizon.kt; explanations live there. ----
+const MAX_SWAY = 0.105, SWAY_TAU = 0.6, ACCEL_TAU = 2, ACCEL_GATE = 1, GRAVITY = 9.81;
+
+function axes(sx, sy) {
+  const k = 1 / (1 + sqrt(1 - sx * sx - sy * sy));
+  return [[1 - sx * sx * k, -sx * sy * k, -sx], [-sx * sy * k, 1 - sy * sy * k, -sy]];
+}
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const unit = v => { const n = hypot(...v); return n < 1e-3 ? v : v.map(c => c / n); };
+// Change of a world-fixed vector seen from the rotating phone: v x w
+const turned = (v, w, dt) => [
+  v[0] + (v[1] * w[2] - v[2] * w[1]) * dt,
+  v[1] + (v[2] * w[0] - v[0] * w[2]) * dt,
+  v[2] + (v[0] * w[1] - v[1] * w[0]) * dt,
+];
+function level(predicted, x, y) {
+  const weight = clamp((hypot(x, y) - 0.15) / 0.25, 0, 1);
+  return wrap(predicted + weight * wrap(atan2(x, y) - predicted));
+}
+
+let up = null, lastT = 0, roll = 0, steadyRoll = 0, sx = 0, sy = 0;
+const history = []; // { t, roll, steadyRoll, sx, sy }
+
+function onMotion(t, accel, gyro) {
+  const g = hypot(...accel);
+  if (!up) {
+    if (g < 0.1) return;
+    up = unit(accel);
+    roll = steadyRoll = atan2(up[0], up[1]);
+  }
+  let dt = (t - lastT) / 1000;
+  if (!(dt > 0 && dt < 0.1)) dt = 0;
+  lastT = t;
+  up = unit(turned(up, gyro, dt));
+  if (abs(g - GRAVITY) < ACCEL_GATE) up = unit(up.map((c, i) => c + dt / ACCEL_TAU * (accel[i] / g - c)));
+
+  const s = turned([sx, sy, sqrt(1 - sx * sx - sy * sy)], gyro, dt);
+  const load = hypot(s[0], s[1]) / sin(MAX_SWAY);
+  const keep = 1 - min(1, dt / SWAY_TAU * (1 + 8 * load ** 4));
+  const limit = min(1, sin(MAX_SWAY) / max(1e-6, hypot(s[0], s[1]) * keep));
+  sx = s[0] * keep * limit; sy = s[1] * keep * limit;
+
+  roll = level(roll + gyro[2] * dt, up[0], up[1]);
+  const [right, top] = axes(sx, sy);
+  steadyRoll = level(steadyRoll + gyro[2] * dt, dot(right, up), dot(top, up));
+  history.push({ t, roll, steadyRoll, sx, sy });
+  if (history.length > 200) history.shift();
+}
+
+function viewAt(t, steadied) {
+  if (!history.length) return { roll: 0, sx: 0, sy: 0 };
+  let i = history.length - 1;
+  while (i > 0 && history[i].t > t) i--;
+  const a = history[i], b = history[i + 1] || a;
+  const f = b === a ? 0 : clamp((t - a.t) / (b.t - a.t), 0, 1);
+  const mix = k => a[k] + f * (b[k] - a[k]);
+  const key = steadied ? 'steadyRoll' : 'roll';
+  const angle = a[key] + f * wrap(b[key] - a[key]);
+  // Sensors count from the phone's portrait edge, the video from the current screen edge.
+  const o = (screen.orientation?.angle ?? window.orientation ?? 0) * PI / 180;
+  if (!steadied) return { roll: wrap(angle - o), sx: 0, sy: 0 };
+  const x = mix('sx'), y = mix('sy');
+  return { roll: wrap(angle - o), sx: x * cos(o) - y * sin(o), sy: x * sin(o) + y * cos(o) };
+}
+
+// Output quad (-1..1) -> raw, un-mirrored video (0..1), homogeneous. w, h, focal in units of the video's short side.
+function cropMatrix(view, mode, focal, w, h, aspect) {
+  const diagonal = hypot(1, aspect);
+  const height = mode === 'off' ? min(h, w / aspect)
+    : mode === 'lock' ? 1 / diagonal
+    : 2 * focal * tan(atan(0.5 / focal) - MAX_SWAY) / diagonal;
+  const hx = -height * aspect / 2, hy = height / 2;
+  const r = mode === 'off' ? 0 : view.roll, s = sin(r), c = cos(r);
+  const x = mode === 'plus' ? view.sx : 0, y = mode === 'plus' ? view.sy : 0;
+  const [right, top] = axes(x, y);
+  const project = (px, py, pz, k) => [k * (pz / 2 - px / w), k * (pz / 2 + py / h), 0, k * pz];
+  const side = (a, b, k) =>
+    project(a * right[0] + b * top[0], a * right[1] + b * top[1], (a * right[2] + b * top[2]) / focal, k);
+  return new Float32Array([
+    ...side(c, -s, hx), ...side(s, c, hy), 0, 0, 1, 0, ...project(focal * x, focal * y, sqrt(1 - x * x - y * y), 1),
+  ]);
+}
+
+// ---- GL ----
+const canvas = $('canvas'), video = $('video');
+let gl, matrixLocation;
+
+function initGl() {
+  gl = canvas.getContext('webgl', { alpha: false, antialias: false });
+  if (!gl) throw new Error('Dieser Browser unterstützt kein WebGL.');
+  const program = gl.createProgram();
+  for (const [type, source] of [
+    [gl.VERTEX_SHADER, `attribute vec2 pos; uniform mat4 m; varying vec3 uv;
+      void main() { gl_Position = vec4(pos, 0.0, 1.0); uv = (m * vec4(pos, 0.0, 1.0)).xyw; }`],
+    [gl.FRAGMENT_SHADER, `precision highp float; uniform sampler2D tex; varying vec3 uv;
+      void main() { gl_FragColor = vec4(texture2D(tex, uv.xy / uv.z).rgb, 1.0); }`],
+  ]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program);
+  gl.useProgram(program);
+  matrixLocation = gl.getUniformLocation(program, 'm');
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  const pos = gl.getAttribLocation(program, 'pos');
+  gl.enableVertexAttribArray(pos);
+  gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 0, 0);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, p, gl.CLAMP_TO_EDGE);
+  for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.LINEAR);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+}
+
+let mode = 'lock', message = '', lastStatus = 0;
+
+function draw(now, frame) {
+  schedule();
+  if (video.readyState < 2) return;
+  const short = min(video.videoWidth, video.videoHeight);
+  const w = video.videoWidth / short, h = video.videoHeight / short;
+  // ponytail: browsers hide the focal length; 0.735 x the long side fits the S24 Ultra, the slider covers the rest.
+  const focal = 0.735 * max(w, h) * $('focal').value / 100;
+  let view, crop = mode;
+  if (history.length) {
+    // captureTime is exact where it exists; otherwise assume a typical 50 ms camera delay.
+    const t = (frame?.captureTime ?? performance.now() - 50) + Number($('sync').value);
+    view = viewAt(t, mode === 'plus');
+  } else {
+    // No sensors: "Aus" shows the simulated tilt, the lock modes show it corrected.
+    const tilt = $('sim').value * PI / 180;
+    view = { roll: mode === 'off' ? tilt : 0, sx: 0, sy: 0 };
+    if (mode === 'off' && tilt) crop = 'lock';
+  }
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
+  gl.uniformMatrix4fv(matrixLocation, false, cropMatrix(view, crop, focal, w, h, canvas.width / canvas.height));
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  if (now - lastStatus > 200) {
+    lastStatus = now;
+    const tilt = history.length ? Math.round(roll * 180 / PI) : $('sim').value;
+    const time = recorder ? `● ${Math.floor((performance.now() - recordingSince) / 1000)} s · ` : '';
+    $('status').textContent = `${time}Neigung ${tilt}°${message ? ' · ' + message : ''}`;
+  }
+}
+const schedule = () => video.requestVideoFrameCallback ? video.requestVideoFrameCallback(draw) : requestAnimationFrame(draw);
+
+// ---- Start ----
+let stream;
+const touch = matchMedia('(pointer: coarse)').matches;
+
+async function openCamera() {
+  const size = touch ? { width: { ideal: 1920 }, height: { ideal: 1440 } } : { width: { ideal: 1920 }, height: { ideal: 1080 } };
+  const picture = { facingMode: 'user', frameRate: { ideal: 30 }, ...size };
+  const sound = { echoCancellation: false, noiseSuppression: false, autoGainControl: true };
+  try {
+    return await navigator.mediaDevices.getUserMedia({ video: picture, audio: sound });
+  } catch {
+    const silent = await navigator.mediaDevices.getUserMedia({ video: picture });
+    message = 'ohne Ton';
+    return silent;
+  }
+}
+
+async function startSensors() {
+  // iOS asks for permission and reports gravity with the opposite sign.
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (typeof DeviceMotionEvent === 'undefined') return;
+  if (DeviceMotionEvent.requestPermission && await DeviceMotionEvent.requestPermission().catch(() => 'denied') !== 'granted') {
+    message = 'Bewegungssensoren nicht erlaubt';
+    return;
+  }
+  const sign = ios ? -1 : 1, rad = PI / 180;
+  addEventListener('devicemotion', e => {
+    const a = e.accelerationIncludingGravity, r = e.rotationRate;
+    if (a?.x == null || r?.alpha == null) return;
+    onMotion(e.timeStamp, [sign * a.x, sign * a.y, sign * a.z], [r.alpha * rad, r.beta * rad, r.gamma * rad]);
+    $('simRow').hidden = true;
+    $('tuning').hidden = false;
+  });
+}
+
+$('start').onclick = async () => {
+  $('start').disabled = true;
+  message = '';
+  try {
+    await startSensors(); // first: iOS only allows the question right after the tap
+    if (!navigator.mediaDevices) throw new Error('Kein Kamerazugriff. Die Seite braucht HTTPS.');
+    stream = await openCamera();
+    video.srcObject = stream;
+    await video.play();
+    if (touch) {
+      // Keeps the picture from jumping when the phone turns. Not every browser can do this.
+      document.documentElement.requestFullscreen?.().then(() => screen.orientation.lock('portrait')).catch(() => {});
+    }
+    const tall = video.videoHeight > video.videoWidth;
+    canvas.width = tall ? 720 : 1280;
+    canvas.height = tall ? 1280 : 720;
+    if (!gl) initGl();
+    navigator.wakeLock?.request('screen').catch(() => {});
+    $('intro').hidden = true;
+    canvas.hidden = false;
+    $('record').disabled = !window.MediaRecorder;
+    if (!window.MediaRecorder) message = 'Aufnahme wird hier nicht unterstützt';
+    setTimeout(() => { $('simRow').hidden = history.length > 0; }, 1000);
+    schedule();
+  } catch (e) {
+    stream?.getTracks().forEach(t => t.stop());
+    $('status').textContent = e.name === 'NotAllowedError' ? 'Kamera nicht erlaubt. Bitte in den Browser-Einstellungen freigeben.'
+      : e.name === 'NotFoundError' ? 'Keine Kamera gefunden.' : e.message;
+    $('start').disabled = false;
+  }
+};
+
+for (const button of document.querySelectorAll('[data-mode]')) button.onclick = () => {
+  mode = button.dataset.mode;
+  for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', b === button);
+};
+
+// ---- Recording ----
+let recorder = null, recordingSince = 0;
+
+$('record').onclick = () => {
+  if (recorder) return recorder.stop();
+  const type = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm']
+    .find(t => MediaRecorder.isTypeSupported(t));
+  const output = canvas.captureStream(30);
+  stream.getAudioTracks().forEach(t => output.addTrack(t));
+  const chunks = [];
+  try {
+    recorder = new MediaRecorder(output, { mimeType: type, videoBitsPerSecond: 10_000_000 });
+    recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => {
+      const extension = recorder.mimeType.includes('mp4') ? 'mp4' : 'webm';
+      output.getVideoTracks().forEach(t => t.stop()); // not the audio track, the next take needs it
+      const link = $('save');
+      if (link.href) URL.revokeObjectURL(link.href);
+      link.href = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType }));
+      link.download = `horizon_${Date.now()}.${extension}`;
+      link.hidden = false;
+      recorder = null;
+      $('record').textContent = 'Aufnahme starten';
+    };
+    recorder.start(1000);
+    recordingSince = performance.now();
+    $('save').hidden = true;
+    $('record').textContent = 'Aufnahme stoppen';
+  } catch (e) {
+    recorder = null;
+    message = 'Aufnahme nicht möglich: ' + e.message;
+  }
+};
+</script>
+</body>
+</html>
