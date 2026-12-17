@@ -3,59 +3,63 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0d0f12">
+<meta name="theme-color" content="#1428a0">
 <title>Horizon Cam</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Outfit:wght@600;700&display=swap">
 <style>
-  :root { color-scheme: dark; --bg:#0d0f12; --panel:#171a1f; --line:#343a43; --text:#f1f3f5; --dim:#a9b1bb; --accent:#ffc53d; --rec:#ff5147; }
+  :root { color-scheme: dark; --bg:#000; --panel:#000; --line:#2b2e38; --text:#fff; --dim:#b9bdc7; --blue:#1428a0; --bright:#2f5bff; --sky:#8fb4ff; --rec:#ff4b41; }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); }
-  body { display: flex; flex-direction: column; height: 100dvh; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; height: 100dvh; background: var(--bg); color: var(--text); font: 16px/1.45 SamsungOne, Inter, Arial, sans-serif; }
+  h1, h2 { font-family: 'Samsung Sharp Sans', Outfit, Arial, sans-serif; font-weight: 700; line-height: 1.08; text-wrap: balance; }
+  body:has(#intro:not([hidden])) { background: var(--blue); }
+  body:has(#intro:not([hidden])) footer { background: none; }
   main { flex: 1 1 0; min-height: 0; position: relative; overflow: hidden; display: grid; place-items: center; }
   /* Out of flow, so the picture can never push into the controls. */
   #canvas, #result { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   #canvas { transform: scaleX(-1); } /* mirrored preview, un-mirrored file */
   /* Must stay rendered: Safari stops updating hidden videos and canvases. */
   #video, #pair { position: absolute; width: 1px; height: 1px; opacity: .01; pointer-events: none; }
-  #intro { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; }
-  #intro h1 { margin: 0; font-size: 32px; letter-spacing: -.02em; }
-  #intro p { margin: 0; max-width: 36ch; color: var(--dim); }
+  #intro { position: absolute; inset: 0; overflow: auto; display: grid; place-content: safe center; justify-items: center; gap: 16px; padding: 24px 20px; text-align: center; }
+  #intro h1 { margin: 0; font-size: clamp(34px, 9vw, 56px); }
+  #intro p { margin: 0; max-width: 40ch; color: #d5defc; }
+  #intro svg { width: min(100%, 560px); max-height: 38vh; }
   footer { flex: none; display: grid; gap: 10px; justify-items: center; padding: 12px 16px calc(12px + max(env(safe-area-inset-bottom), env(safe-area-inset-left), env(safe-area-inset-right))); background: var(--panel); }
   #status { margin: 0; min-height: 1.4em; color: var(--dim); font-size: 14px; text-align: center; font-variant-numeric: tabular-nums; }
-  .modes { display: flex; width: 100%; max-width: 480px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .modes { display: flex; width: 100%; max-width: 480px; padding: 4px; gap: 4px; border-radius: 28px; background: #191b22; }
   button { font: inherit; color: inherit; cursor: pointer; min-height: 44px; border: 0; background: none; }
   button:disabled { opacity: .4; cursor: default; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .modes button { flex: 1 1 auto; padding: 8px; font-size: 14px; }
-  .modes button + button { border-left: 1px solid var(--line); }
-  .modes button[aria-pressed=true] { background: var(--accent); color: #1b1400; font-weight: 600; }
-  #record { padding: 0 28px; border-radius: 999px; font-weight: 600; background: var(--rec); color: #240300; }
+  :focus-visible { outline: 3px solid var(--sky); outline-offset: 2px; }
+  .modes button { flex: 1 1 auto; padding: 8px 10px; border-radius: 24px; font-size: 14px; line-height: 1.2; }
+  .modes button[aria-pressed=true] { background: #fff; color: #000; font-weight: 600; }
+  #record { padding: 0 28px; border-radius: 999px; font-weight: 600; background: var(--rec); color: #000; }
   label { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 480px; font-size: 14px; }
-  label input { flex: 1; min-width: 0; accent-color: var(--accent); }
+  label input { flex: 1; min-width: 0; accent-color: var(--sky); }
   details { width: 100%; max-width: 480px; font-size: 14px; color: var(--dim); }
   summary { cursor: pointer; padding: 4px 0; }
-  a { color: var(--accent); }
+  #save { display: inline-flex; align-items: center; min-height: 44px; padding: 0 28px; border-radius: 999px; background: #fff; color: #000; font-weight: 600; text-decoration: none; }
   .plain { padding: 0 16px; text-decoration: underline; text-underline-offset: 3px; }
   #coach { display: grid; gap: 8px; justify-items: center; width: 100%; max-width: 480px; text-align: center; }
-  #coach h2 { margin: 0; font-size: 22px; line-height: 1.2; }
+  #coach h2 { margin: 0; font-size: 26px; }
   #coach p { margin: 0; font-size: 17px; }
-  progress { width: 100%; height: 8px; accent-color: var(--accent); }
+  progress { width: 100%; height: 8px; accent-color: var(--sky); }
   .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
-  .primary { padding: 0 28px; border-radius: 999px; font-weight: 600; background: var(--accent); color: #1b1400; }
+  .primary { min-height: 52px; padding: 0 30px; border-radius: 999px; font-weight: 600; background: #fff; color: #000; }
   #arrow { position: absolute; width: min(44vmin, 220px); filter: drop-shadow(0 2px 8px #000a); pointer-events: none; }
   #arrow.left { transform: scaleX(-1); }
   #arrow .phone { transform-origin: 100px 100px; animation: turn 2s ease-in-out infinite; }
   @keyframes turn { 0%, 15% { transform: rotate(0); } 70%, 100% { transform: rotate(80deg); } }
   @media (prefers-reduced-motion: reduce) { #arrow .phone { animation: none; } }
   #coach [role=status] { min-height: 6.2em; } /* keeps the picture from resizing between steps */
-  .modes.tapping { overflow: visible; margin-top: 46px; }
+  .modes.tapping { margin-top: 46px; }
   .modes.tapping button:disabled { opacity: .25; }
-  .modes button.tap { position: relative; z-index: 1; min-height: 56px; border: 0; border-radius: 10px; background: var(--accent); color: #1b1400; font-size: 16px; font-weight: 700; animation: pulse 1s ease-in-out infinite; }
+  .modes button.tap { position: relative; z-index: 1; min-height: 56px; background: var(--bright); color: #fff; font-size: 16px; font-weight: 700; animation: pulse 1s ease-in-out infinite; }
   .modes button.tap::before { content: 'Tap here'; position: absolute; left: 50%; bottom: calc(100% + 14px); translate: -50% 0; padding: 4px 14px; border-radius: 999px; background: #fff; color: #111; font-size: 15px; white-space: nowrap; animation: bounce .6s ease-in-out infinite alternate; }
   .modes button.tap::after { content: ''; position: absolute; left: 50%; bottom: calc(100% + 5px); translate: -50% 0; border: 10px solid transparent; border-top-color: #fff; border-bottom: 0; animation: bounce .6s ease-in-out infinite alternate; }
   @keyframes pulse {
-    0% { transform: scale(1); box-shadow: 0 0 0 0 #ffc53dcc; }
+    0% { transform: scale(1); box-shadow: 0 0 0 0 #8fb4ffcc; }
     50% { transform: scale(1.06); }
-    100% { transform: scale(1); box-shadow: 0 0 0 22px #ffc53d00; }
+    100% { transform: scale(1); box-shadow: 0 0 0 22px #8fb4ff00; }
   }
   @keyframes bounce { to { transform: translateY(-8px); } }
   @media (prefers-reduced-motion: reduce) { .modes button.tap, .modes button.tap::before, .modes button.tap::after { animation: none; } }
@@ -70,9 +74,26 @@
   <video id="result" playsinline muted loop controls hidden aria-label="Your video: normal camera on the left, Horizontal Lock on the right"></video>
   <svg id="arrow" viewBox="0 0 200 200" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
     <g class="phone" stroke="#fff" stroke-width="6"><rect x="72" y="50" width="56" height="100" rx="9" fill="#0008"/><path d="M94 61h12"/></g>
-    <path d="M62 22A87 87 0 0 1 187 100M171 84l16 17 13-19" stroke="#ffc53d" stroke-width="10"/>
+    <path d="M62 22A87 87 0 0 1 187 100M171 84l16 17 13-19" stroke="#1428a0" stroke-width="18"/><path d="M62 22A87 87 0 0 1 187 100M171 84l16 17 13-19" stroke="#fff" stroke-width="9"/>
   </svg>
   <div id="intro">
+    <svg viewBox="120 60 880 520" aria-hidden="true">
+      <defs><clipPath id="shot"><rect x="562" y="162" width="156" height="316" rx="18" transform="rotate(-28 640 320)"/></clipPath></defs>
+      <path d="M210 180V580M290 330V580M150 290V580M440 560V580M860 540V580M960 540V580M452 440 400 580M828 440 880 580" stroke="#3d55d6" stroke-width="10"/>
+      <path d="M60 500C130 500 140 160 215 160S330 540 470 540H640A220 220 0 1 0 639 540H1060" fill="none" stroke="#fff" stroke-width="16"/>
+      <path d="M60 500C130 500 140 160 215 160S330 540 470 540H640A220 220 0 1 0 639 540H1060" fill="none" stroke="#1428a0" stroke-width="5" stroke-dasharray="3 15"/>
+      <g transform="rotate(-62 640 320)"><rect x="608" y="498" width="62" height="28" rx="9" fill="#8fb4ff"/><circle cx="626" cy="490" r="9" fill="#fff"/><circle cx="650" cy="490" r="9" fill="#fff"/></g><g transform="rotate(-80 640 320)"><rect x="608" y="498" width="62" height="28" rx="9" fill="#8fb4ff"/><circle cx="626" cy="490" r="9" fill="#fff"/><circle cx="650" cy="490" r="9" fill="#fff"/></g><g transform="rotate(-98 640 320)"><rect x="608" y="498" width="62" height="28" rx="9" fill="#8fb4ff"/><circle cx="626" cy="490" r="9" fill="#fff"/><circle cx="650" cy="490" r="9" fill="#fff"/></g>
+      <rect x="552" y="152" width="176" height="336" rx="28" fill="#000" stroke="#8fb4ff" stroke-width="4" transform="rotate(-28 640 320)"/>
+      <g clip-path="url(#shot)">
+        <path d="M400 100h480v270H400z" fill="#a9d0ff"/><path d="M400 370h480v200H400z" fill="#4c8a5c"/>
+        <g transform="translate(640 320) scale(1.15)">
+          <path d="M-74 130Q-70 64 0 58Q70 64 74 130Z" fill="#fff"/><path d="M-36 68-28 130M36 68 28 130" stroke="#15171d" stroke-width="15"/>
+          <rect x="-14" y="32" width="28" height="38" rx="10" fill="#f0c09a"/><ellipse rx="36" ry="44" fill="#f0c09a"/>
+          <path d="M-39 0Q-50-58 2-60Q52-58 39 0Q30-28-2-32Q-28-30-39 0Z" fill="#3a2418"/>
+          <circle cx="-13" cy="-3" r="4" fill="#15171d"/><circle cx="13" cy="-3" r="4" fill="#15171d"/><path d="M-17 13Q0 42 17 13Z" fill="#6b1420"/><path d="M-13 14H13L10 19H-10Z" fill="#fff"/>
+        </g>
+      </g>
+    </svg>
     <h1>Horizon Cam</h1>
     <p>Selfie video that stays level. On a phone, the lock uses the motion sensors. On a computer, you simulate the tilt.</p>
     <button id="demo" class="primary">Start Horizontal Lock demo</button>
@@ -92,12 +113,12 @@
   </div>
   <p id="status"></p>
   <label id="simRow" hidden>Simulate tilt <input id="sim" type="range" min="-180" max="180" value="0"></label>
-  <div id="modes" class="modes" role="group" aria-label="Mode">
+  <div id="modes" hidden class="modes" role="group" aria-label="Mode">
     <button data-mode="off" aria-pressed="false">Off</button>
     <button data-mode="lock" aria-pressed="true">Horizontal Lock</button>
     <button data-mode="plus" aria-pressed="false">Horizontal Lock Plus</button>
   </div>
-  <button id="record" disabled>Start recording</button>
+  <button id="record" hidden disabled>Start recording</button>
   <a id="save" hidden>Save video</a>
   <button id="replayDemo" class="plain" hidden>Show demo</button>
   <details id="tuning" hidden>
@@ -294,7 +315,7 @@ function draw(now, frame) {
     addPanel(0, 'Normal camera', '#000000b0', '#fff');
   }
   paint(view, crop);
-  if (demo && recorder) addPanel(1, 'Horizontal Lock', '#ffc53d', '#1b1400');
+  if (demo && recorder) addPanel(1, 'Horizontal Lock', '#1428a0', '#fff');
   if (demo) coach();
 
   if (now - lastStatus > 200) {
@@ -371,7 +392,7 @@ const pair = $('pair'), pairContext = pair.getContext('2d');
 function addPanel(index, label, background, color) {
   const w = pair.width / 2, x = index * w;
   pairContext.drawImage(canvas, x, 0, w, pair.height);
-  pairContext.font = '600 30px system-ui, sans-serif';
+  pairContext.font = '600 30px Outfit, Arial, sans-serif';
   pairContext.textAlign = 'center';
   pairContext.textBaseline = 'middle';
   const width = pairContext.measureText(label).width + 36;
