@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roller coaster selfie video</title>
+<meta name="robots" content="noindex">
+<meta name="claude:search" content="Short project page for a roller coaster camera concept: phones in the seat backs film riders, find the start and end of the ride on their own, cut a 15-second video and show it on a TV with QR codes. Explains the steps, the capture plan, two technical routes and open points. Blue, white and black with an illustrated loop. Also: pitch page, concept one-pager.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Outfit:wght@600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b0c10);--ink:light-dark(#000,#f5f6f8);--dim:light-dark(#4c4f57,#b4b8c2);--soft:light-dark(#f4f4f4,#191b22);--mark:light-dark(#1428a0,#7fa4ff);--blue:#1428a0;--sky:#8fb4ff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 SamsungOne,Inter,Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Samsung Sharp Sans",Outfit,Arial,sans-serif;font-weight:700;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(36px,5.4vw,60px)}h2{font-size:clamp(28px,3.6vw,42px)}h3{font-size:21px;line-height:1.2}
+p{margin:0;max-width:62ch}
+a{color:inherit}a:focus-visible{outline:3px solid var(--sky);outline-offset:3px}
+svg{display:block;width:100%;height:auto}
+.band{padding:clamp(44px,6vw,88px) max(5vw,16px)}
+.in{max-width:1180px;margin:auto;display:grid;gap:clamp(24px,3vw,40px)}
+.blue{background:var(--blue);color:#fff}.black{background:#000;color:#fff}
+.dim{color:var(--dim)}.blue .dim{color:#d5defc}.black .dim{color:#b9bdc7}
+.hero{padding-bottom:0}
+.hero .in{grid-template-columns:minmax(0,5fr) minmax(0,7fr);align-items:center}
+.hero .text{display:grid;gap:22px;padding-bottom:clamp(24px,5vw,72px)}
+.pill{display:inline-flex;align-items:center;min-height:48px;padding:0 26px;border-radius:24px;background:#fff;color:#000;font-weight:600;text-decoration:none;justify-self:start}
+ol,ul{list-style:none;margin:0;padding:0}
+.steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:14px}
+.steps li{background:var(--soft);border-radius:24px;padding:22px;display:grid;gap:10px;align-content:start;font-size:16px;line-height:1.45}
+.steps svg{width:52px;color:var(--mark)}
+.ride{display:grid;grid-template-columns:15fr 70fr 15fr;gap:4px;font-size:14px;line-height:1.3}
+.ride>div{display:grid;gap:8px;align-content:end}
+.bar{height:64px;background:light-dark(#dcdee4,#2b2e38);position:relative}
+.ride>:first-child .bar{border-radius:20px 0 0 20px}.ride>:last-child .bar{border-radius:0 20px 20px 0}
+.mid .bar{background:light-dark(#b9c6f5,#27356f)}
+.bar i{position:absolute;inset-block:0;background:light-dark(#1428a0,#7fa4ff)}
+.log li{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,4fr) minmax(0,6fr);gap:4px 24px;padding-block:14px;border-top:1px solid light-dark(#0002,#fff3);align-items:center}
+.log li>b{font-variant-numeric:tabular-nums}
+.act{display:inline-flex;align-items:center;gap:10px;font-weight:600}
+.act::before{content:"";flex:none;width:14px;height:14px;background:var(--mark);border-radius:3px}
+.act.rec::before{background:#e0322b;border-radius:50%}
+.act.stop::before{background:var(--ink)}
+.clip{display:flex;gap:4px;border-radius:20px;overflow:hidden}
+.clip div{background:light-dark(#1428a0,#7fa4ff);color:light-dark(#fff,#000);padding:16px 10px;font-size:14px;line-height:1.3}
+.clip b{display:block;font-size:16px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.card{border-radius:28px;padding:clamp(22px,3vw,36px);display:grid;gap:16px;align-content:start;background:var(--soft)}
+.card.on{background:var(--blue);color:#fff}
+.card li{padding-block:11px;border-top:1px solid light-dark(#0002,#fff3)}.card.on li{border-color:#fff4}
+.join{border-radius:28px;background:#000;color:#fff;padding:22px clamp(22px,3vw,36px);text-align:center;font-weight:600;max-width:none}
+.tv{background:#14161c;border:10px solid #2c2f38;border-radius:18px;padding:clamp(14px,2.4vw,30px);display:grid;gap:20px}
+.tv p{font-family:"Samsung Sharp Sans",Outfit,Arial,sans-serif;font-weight:700;font-size:clamp(20px,2.6vw,30px);line-height:1.15}
+.seats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(10px,1.6vw,20px)}
+.seats li{display:grid;gap:10px;text-align:center;font-size:15px}
+.seats svg{border-radius:12px}.seats .qr{width:min(100%,112px);margin:auto;border-radius:6px}
+.open{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 48px}
+.open li{display:grid;gap:6px}
+footer{font-size:15px}
+footer .in{grid-template-columns:1fr auto;align-items:center}
+@media(max-width:900px){.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.steps li:last-child{grid-column:1/-1}}
+@media(max-width:760px){.hero .in,.two,.open,footer .in{grid-template-columns:minmax(0,1fr)}.hero .text{padding-bottom:0}.seats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.log li{grid-template-columns:minmax(0,2fr) minmax(0,4fr)}.log li>:last-child:nth-child(3){grid-column:2}}
+@media(max-width:480px){.steps{grid-template-columns:minmax(0,1fr)}.clip div{padding:14px 7px;font-size:13px}.clip b{font-size:14px}}
+</style>
+</head>
+<body>
+
+<header class="band blue hero"><div class="in">
+  <div class="text">
+    <h1>Every rider leaves with a 15-second video</h1>
+    <p class="dim">Galaxy phones in the seat backs film each rider with a level horizon, even when the train banks. Our app starts, cuts and uploads the video by itself. Riders scan a QR code at the exit.</p>
+    <a class="pill" href="https://nastyffm.github.io/horizon-cam/">Try the Horizontal Lock demo</a>
+  </div>
+  <svg viewBox="120 60 880 520" role="img" aria-label="A roller coaster loop with a train. In its centre a tilted phone shows a rider who stays level.">
+    <defs><clipPath id="screen"><rect x="562" y="162" width="156" height="316" rx="18" transform="rotate(-28 640 320)"/></clipPath></defs>
+    <g stroke="#3d55d6" stroke-width="10" fill="none"><path d="M210 180V580M290 330V580M150 290V580M440 560V580M860 540V580M960 540V580M452 440 400 580M828 440 880 580"/></g>
+    <path id="track" d="M60 500C130 500 140 160 215 160S330 540 470 540H640A220 220 0 1 0 639 540H1060" fill="none" stroke="#fff" stroke-width="16"/>
+    <path d="M60 500C130 500 140 160 215 160S330 540 470 540H640A220 220 0 1 0 639 540H1060" fill="none" stroke="#1428a0" stroke-width="5" stroke-dasharray="3 15"/>
+    <g id="train"></g>
+    <rect x="552" y="152" width="176" height="336" rx="28" fill="#000" stroke="#8fb4ff" stroke-width="4" transform="rotate(-28 640 320)"/>
+    <g clip-path="url(#screen)" id="selfie"></g>
+  </svg>
+</div></header>
+
+<main>
+<section class="band"><div class="in">
+  <h2>Riders only say yes. The app does the rest.</h2>
+  <ol class="steps" id="steps"></ol>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="in">
+  <h2>We know the ride, so we know when to film</h2>
+  <p class="dim">A ride always takes the same time. Once the app knows the start, it knows when the loop comes. It can record only the planned moments, or the whole ride and cut afterwards.</p>
+  <div class="ride">
+    <div><span>Standing still</span><div class="bar"></div></div>
+    <div class="mid"><span>Train pulls away and climbs: the ride has begun</span><div class="bar" id="windows"></div></div>
+    <div><span>Still again</span><div class="bar"></div></div>
+  </div>
+  <div>
+    <h3 style="margin-bottom:12px">What the app does, and when</h3>
+    <ol class="log" id="log"></ol>
+  </div>
+  <div>
+    <h3 style="margin-bottom:12px">The finished 15-second video</h3>
+    <div class="clip" id="clip"></div>
+  </div>
+  <p class="dim" style="font-size:15px">Example plan for a 60-second ride. The real times come from measuring the actual coaster. If we film the whole ride instead, recording starts at second 0, stops at the end, and the app cuts before it uploads.</p>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="in">
+  <h2>Two ways to keep the horizon level, so there is always a solution</h2>
+  <div class="two">
+    <div class="card on">
+      <h3>Plan A: Samsung’s own Horizontal Lock</h3>
+      <p>Together with Samsung, we use the original feature on the front camera.</p>
+      <ul>
+        <li>Best picture quality we can get</li>
+        <li>Needs developer access from Samsung</li>
+        <li>Today the feature runs on the rear cameras only, and we found no public interface for other apps</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Plan B: our own Android app</h3>
+      <p>Our app levels the picture itself, using the phone’s motion sensors.</p>
+      <ul>
+        <li>Already running as a prototype on a Galaxy S24 Ultra</li>
+        <li>Lower resolution: Full HD at 30 frames per second, with a tighter crop</li>
+        <li>Needs nothing from Samsung</li>
+      </ul>
+    </div>
+  </div>
+  <p class="join">Ride detection, cutting, upload and the TV wall are the same for both plans.</p>
+</div></section>
+
+<section class="band black"><div class="in">
+  <h2>The video is waiting at the exit</h2>
+  <p class="dim">A website runs on a TV in front of the coaster. It shows one photo per rider, taken from their video. They scan the code below it and have the video on their phone.</p>
+  <div class="tv"><p>Find your seat, scan your video</p><ul class="seats" id="seats"></ul></div>
+  <p class="dim" style="font-size:15px">Sample screen. The codes are illustrations and do not scan.</p>
+</div></section>
+
+<section class="band"><div class="in">
+  <h2>What we need to settle first</h2>
+  <ul class="open">
+    <li><h3>Access from Samsung</h3><p class="dim">Can we get Horizontal Lock on the front camera? If not, we go with Plan B.</p></li>
+    <li><h3>Consent</h3><p class="dim">How riders agree or decline before boarding, including parents for children. No consent means no recording.</p></li>
+    <li><h3>Mounting and power</h3><p class="dim">The seat-back holder must be approved by the ride operator’s safety team, and the phones need power all day.</p></li>
+    <li><h3>Wi-Fi on the train</h3><p class="dim">A router on board keeps the phones online. If the connection drops, videos wait and upload at the station.</p></li>
+    <li><h3>A test on the real coaster</h3><p class="dim">Strong forces disturb the sensors, and “level” is ambiguous upside down. We need test rides to tune both.</p></li>
+    <li><h3>How long videos stay online</h3><p class="dim">When links expire, and how riders can have their video deleted.</p></li>
+  </ul>
+</div></section>
+</main>
+
+<footer class="band blue" style="padding-block:32px"><div class="in">
+  <p>Project concept for discussion. Not an official Samsung publication.</p>
+  <a href="https://nastyffm.github.io/horizon-cam/">Open the demo on your phone</a>
+</div></footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const rider = (skin, hair, shirt) => `<path d="M-74 130Q-70 64 0 58Q70 64 74 130Z" fill="${shirt}"/><path d="M-36 68-28 130M36 68 28 130" stroke="#15171d" stroke-width="15"/>
+<rect x="-14" y="32" width="28" height="38" rx="10" fill="${skin}"/><ellipse rx="36" ry="44" fill="${skin}"/>
+<path d="M-39 0Q-50-58 2-60Q52-58 39 0Q30-28-2-32Q-28-30-39 0Z" fill="${hair}"/>
+<circle cx="-13" cy="-3" r="4" fill="#15171d"/><circle cx="13" cy="-3" r="4" fill="#15171d"/><path d="M-17 13Q0 42 17 13Z" fill="#6b1420"/><path d="M-13 14H13L10 19H-10Z" fill="#fff"/>`;
+const people = [['#f0c09a','#3a2418','#ffffff'],['#8d5a3b','#17120f','#ffd34d'],['#f5cfb0','#c8742c','#4f7bff'],['#c98f66','#22180f','#ff7a6b']];
+const scene = (x, y, size, person) => `<rect x="${x - 400}" y="${y - 400}" width="800" height="460" fill="#a9d0ff"/><rect x="${x - 400}" y="${y + 50}" width="800" height="500" fill="#4c8a5c"/><g transform="translate(${x} ${y}) scale(${size})">${rider(...person)}</g>`;
+
+$('selfie').innerHTML = scene(640, 320, 1.15, people[0]);
+$('train').innerHTML = [-62, -80, -98].map(a => `<g transform="rotate(${a} 640 320)"><rect x="608" y="498" width="62" height="28" rx="9" fill="#8fb4ff"/><circle cx="626" cy="490" r="9" fill="#fff"/><circle cx="650" cy="490" r="9" fill="#fff"/></g>`).join('');
+
+const icon = d => `<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+$('steps').innerHTML = [
+  ['<circle cx="24" cy="24" r="18"/><path d="m16 25 6 6 11-13"/>', 'Agree', 'Riders say whether they want to be filmed. Nothing else to do.'],
+  ['<path d="M5 40h9L34 12h9M30 22l4-10-10 2"/>', 'Detect the start', 'The train stood still for a while, then pulls away and climbs. Motion sensors and gyroscope see it.'],
+  ['<rect x="15" y="4" width="18" height="40" rx="4"/><circle cx="24" cy="19" r="4"/><path d="M19 31q5-6 10 0"/>', 'Film the best moments', 'The front camera records at the planned times, until 15 seconds are full.'],
+  ['<path d="M7 19a25 25 0 0 1 34 0M13 26a16 16 0 0 1 22 0M19 33a7 7 0 0 1 10 0"/><path d="M24 40h.1"/>', 'Detect the end and upload', 'The ride time is over and the train stands still. The video goes to our server over the train’s Wi-Fi.'],
+  ['<rect x="4" y="8" width="40" height="27" rx="3"/><path d="M16 42h16M13 16h7v7h-7zM28 16h7v7h-7zM13 28h7M28 28h7"/>', 'Scan and keep', 'A TV shows each rider’s photo with a QR code to their video.'],
+].map(([d, title, text]) => `<li>${icon(d)}<h3>${title}</h3><span>${text}</span></li>`).join('');
+
+const ride = 60, plan = [['First drop', 12, 16], ['Loop', 18, 22], ['Fast turn', 31, 35], ['Last hill', 44, 47]];
+$('windows').innerHTML = plan.map(([, a, b]) => `<i style="left:${a / ride * 100}%;width:${(b - a) / ride * 100}%"></i>`).join('');
+$('log').innerHTML = [
+  ['Before the ride', '', 'Wait', 'The train stands still. The app watches the motion sensors.'],
+  ['Second 0', '', 'Detect the start', 'The train pulls away and climbs. The ride clock starts.'],
+  ...plan.flatMap(([name, a, b], i) => [
+    [`Second ${a}`, 'rec', 'Start recording', name],
+    [`Second ${b}`, 'stop', 'Stop recording', i < plan.length - 1 ? '' : '15 seconds are full.'],
+  ]),
+  [`Second ${ride}`, '', 'Detect the end', 'The ride time is over and the train stands still again.'],
+  ['Right after', '', 'Join and upload', 'The clips become one video. Video and photo go to the server over the train’s Wi-Fi.'],
+  ['Upload done', '', 'Show on the TV', 'Photo and QR code appear at the exit. The app waits for the next ride.'],
+].map(([time, kind, action, text]) => `<li><b>${time}</b><span class="act ${kind}">${action}</span>${text && `<span class="dim">${text}</span>`}</li>`).join('');
+$('clip').innerHTML = plan.map(([name, a, b]) => `<div style="flex:${b - a} 1 0"><b>${name}</b>Second ${a} to ${b}</div>`).join('');
+
+const qr = seed => {
+  let cells = '', n = seed * 7919;
+  for (let y = 0; y < 21; y++) for (let x = 0; x < 21; x++) {
+    n = n * 48271 % 2147483647;
+    const corner = (x < 8 && y < 8) || (x > 12 && y < 8) || (x < 8 && y > 12);
+    if (!corner && n / 2147483647 > .52) cells += `M${x} ${y}h1v1h-1z`;
+  }
+  const eye = (x, y) => `<path d="M${x} ${y}h7v7h-7z"/><path d="M${x + 1} ${y + 1}h5v5h-5z" fill="#fff"/><path d="M${x + 2} ${y + 2}h3v3h-3z"/>`;
+  return `<svg class="qr" viewBox="-2 -2 25 25" aria-hidden="true"><path d="M-2-2h25v25h-25z" fill="#fff"/><path d="${cells}"/>${eye(0, 0)}${eye(14, 0)}${eye(0, 14)}</svg>`;
+};
+$('seats').innerHTML = people.map((p, i) => `<li><svg viewBox="0 0 200 230" role="img" aria-label="Illustrated photo of a laughing rider">${scene(100, 105, .95, p)}</svg><span>Row ${1 + (i >> 1)}, seat ${1 + i % 2}</span>${qr(i + 3)}</li>`).join('');
+}
+</script>
+</body>
+</html>
