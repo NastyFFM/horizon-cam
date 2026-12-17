@@ -10,13 +10,15 @@
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
   body { display: flex; flex-direction: column; height: 100dvh; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, sans-serif; }
-  main { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; }
-  canvas { max-width: 100%; max-height: 100%; transform: scaleX(-1); } /* mirrored preview, un-mirrored file */
-  video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  main { flex: 1 1 0; min-height: 0; position: relative; overflow: hidden; display: grid; place-items: center; }
+  /* Out of flow, so the picture can never push into the controls. */
+  #canvas, #result { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  #canvas { transform: scaleX(-1); } /* mirrored preview, un-mirrored file */
+  #video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
   #intro { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; }
   #intro h1 { margin: 0; font-size: 32px; letter-spacing: -.02em; }
   #intro p { margin: 0; max-width: 36ch; color: var(--dim); }
-  footer { display: grid; gap: 10px; justify-items: center; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--panel); }
+  footer { flex: none; display: grid; gap: 10px; justify-items: center; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--panel); }
   #status { margin: 0; min-height: 1.4em; color: var(--dim); font-size: 14px; text-align: center; font-variant-numeric: tabular-nums; }
   .modes { display: flex; width: 100%; max-width: 480px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
   button { font: inherit; color: inherit; cursor: pointer; min-height: 44px; border: 0; background: none; }
@@ -38,14 +40,14 @@
   progress { width: 100%; height: 8px; accent-color: var(--accent); }
   .row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
   .primary { padding: 0 28px; border-radius: 999px; font-weight: 600; background: var(--accent); color: #1b1400; }
-  #arrow { position: absolute; width: min(56vmin, 260px); filter: drop-shadow(0 2px 8px #000a); pointer-events: none; }
+  #arrow { position: absolute; width: min(44vmin, 220px); filter: drop-shadow(0 2px 8px #000a); pointer-events: none; }
   #arrow.left { transform: scaleX(-1); }
   #arrow .phone { transform-origin: 100px 100px; animation: turn 2s ease-in-out infinite; }
   @keyframes turn { 0%, 15% { transform: rotate(0); } 70%, 100% { transform: rotate(80deg); } }
   @media (prefers-reduced-motion: reduce) { #arrow .phone { animation: none; } }
-  #labels { position: absolute; left: 0; right: 0; display: grid; grid-template-columns: 1fr 1fr; justify-items: center; font-weight: 600; font-size: 14px; }
-  #labels span { padding: 4px 10px; border-radius: 6px; background: #000b; }
-  #labels span + span { background: var(--accent); color: #1b1400; }
+  #coach [role=status] { min-height: 6.2em; } /* keeps the picture from resizing between steps */
+  .modes button.tap { animation: tap 1s ease-in-out infinite alternate; }
+  @keyframes tap { from { box-shadow: inset 0 0 0 2px var(--accent); } to { box-shadow: inset 0 0 0 5px var(--accent); } }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -53,11 +55,11 @@
 <main>
   <canvas id="canvas" hidden aria-label="Kameravorschau"></canvas>
   <video id="video" playsinline muted></video>
+  <video id="result" playsinline muted loop controls hidden aria-label="Dein Video: links normale Kamera, rechts Horizontal Lock"></video>
   <svg id="arrow" viewBox="0 0 200 200" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
     <g class="phone" stroke="#fff" stroke-width="6"><rect x="72" y="50" width="56" height="100" rx="9" fill="#0008"/><path d="M94 61h12"/></g>
     <path d="M62 22A87 87 0 0 1 187 100M171 84l16 17 13-19" stroke="#ffc53d" stroke-width="10"/>
   </svg>
-  <div id="labels" hidden><span>Normale Kamera</span><span>Horizontal Lock</span></div>
   <div id="intro">
     <h1>Horizon Cam</h1>
     <p>Selfie-Video mit geradem Horizont. Am Handy arbeitet der Lock mit den Bewegungssensoren, am Rechner simulierst du die Neigung.</p>
@@ -216,26 +218,27 @@ function initGl() {
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
 }
 
+const modeButtons = document.querySelectorAll('[data-mode]');
 let mode = 'lock', message = '', lastStatus = 0;
 
 const screenAngle = () => (screen.orientation?.angle ?? window.orientation ?? 0) * PI / 180;
 /** Phone tilt in radians, or the slider where there are no sensors. */
 const tiltNow = () => history.length ? roll : $('sim').value * PI / 180;
 
-function paint(source, sw, sh, view, crop, x = 0, width = canvas.width) {
-  const short = min(sw, sh), w = sw / short, h = sh / short;
+function paint(view, crop) {
+  const short = min(video.videoWidth, video.videoHeight);
+  const w = video.videoWidth / short, h = video.videoHeight / short;
   // ponytail: browsers hide the focal length; 0.735 x the long side fits the S24 Ultra, the slider covers the rest.
   const focal = 0.735 * max(w, h) * $('focal').value / 100;
-  gl.viewport(x, 0, width, canvas.height);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, source);
-  gl.uniformMatrix4fv(matrixLocation, false, cropMatrix(view, crop, focal, w, h, width / canvas.height));
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.uniformMatrix4fv(matrixLocation, false, cropMatrix(view, crop, focal, w, h, canvas.width / canvas.height));
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 
 function draw(now, frame) {
   schedule();
   if (video.readyState < 2) return;
-  if (demo?.compare) return paintComparison(now);
+  if (demo?.finished) return;
   let view, crop = mode;
   if (history.length) {
     // captureTime is exact where it exists; otherwise assume a typical 50 ms camera delay.
@@ -247,43 +250,51 @@ function draw(now, frame) {
     view = { roll: mode === 'off' ? tilt : 0, sx: 0, sy: 0 };
     if (mode === 'off' && tilt) crop = 'lock';
   }
-  paint(video, video.videoWidth, video.videoHeight, view, crop);
-  if (demo) return coach(now, view);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
+  if (demo && recorder) {
+    // An unlocked camera is fixed to the phone, so undo what the browser's auto-rotation did to the picture.
+    paint({ roll: history.length ? -screenAngle() : tiltNow(), sx: 0, sy: 0 }, 'lock'); // same zoom on both sides
+    addPanel(0, 'Normale Kamera', '#000000b0', '#fff');
+  }
+  paint(view, crop);
+  if (demo && recorder) addPanel(1, 'Horizontal Lock', '#ffc53d', '#1b1400');
+  if (demo) coach();
 
   if (now - lastStatus > 200) {
     lastStatus = now;
     const tilt = Math.round(tiltNow() * 180 / PI);
     const time = recorder ? `● ${Math.floor((performance.now() - recordingSince) / 1000)} s · ` : '';
-    $('status').textContent = `${time}Neigung ${tilt}°${message ? ' · ' + message : ''}`;
+    $('status').textContent = demo ? time + message : `${time}Neigung ${tilt}°${message ? ' · ' + message : ''}`;
   }
 }
 const schedule = () => video.requestVideoFrameCallback ? video.requestVideoFrameCallback(draw) : requestAnimationFrame(draw);
 
 // ---- Guided demo ----
-// While turning, the screen turns along, so the live picture alone hides the difference. The demo therefore
-// keeps the frames of the second turn and replays them side by side, with and without lock.
+// Live picture while the user turns the phone and switches the lock on. At the end they record themselves;
+// that recording holds both versions side by side.
 const TURN = 45 * PI / 180, UPRIGHT = 12 * PI / 180;
 const STEPS = [
   { mode: 'off', goal: 'up', title: 'Los geht’s.', text: 'Halte dein Handy aufrecht vor dich.', sim: 'Stell den Regler in die Mitte.' },
   { mode: 'off', goal: 'turn', title: 'Das ist deine normale Kamera.', text: 'Dreh jetzt dein Handy zur Seite.', sim: 'Kipp sie jetzt mit dem Regler zur Seite.' },
-  { mode: 'off', goal: 'up', title: 'Drehung erkannt!', text: 'Im fertigen Video liegt dein Bild jetzt schief. Dreh das Handy wieder zurück.', sim: 'Dein Bild liegt schief. Stell den Regler wieder in die Mitte.' },
-  { mode: 'lock', goal: 'turn', keep: true, title: 'Jetzt mit Horizontal Lock.', text: 'Dreh dein Handy noch einmal genauso.', sim: 'Kipp die Kamera noch einmal genauso.' },
-  { mode: 'lock', goal: 'up', keep: true, title: 'Wieder erkannt!', text: 'Diesmal bleibt dein Video gerade. Dreh das Handy zurück, dann siehst du den Vergleich.', sim: 'Dein Bild bleibt gerade. Stell den Regler zurück, dann siehst du den Vergleich.' },
+  { mode: 'off', goal: 'up', title: 'Drehung erkannt!', text: 'In einem Video läge dein Bild jetzt schief. Dreh das Handy wieder zurück.', sim: 'Dein Bild liegt schief. Stell den Regler wieder in die Mitte.' },
+  { mode: 'off', goal: 'switch', title: 'Schalte den Lock ein.', text: 'Tippe unten auf „Horizontal Lock“.' },
+  { mode: 'lock', goal: 'turn', title: 'Das ist Horizontal Lock.', text: 'Dreh dein Handy noch einmal genauso.', sim: 'Kipp die Kamera noch einmal genauso.' },
+  { mode: 'lock', goal: 'up', title: 'Wieder erkannt!', text: 'Diesmal bliebe dein Video gerade. Dreh das Handy wieder zurück.', sim: 'Dein Bild bleibt gerade. Stell den Regler wieder in die Mitte.' },
+  { mode: 'lock', goal: 'record', title: 'Jetzt nimm dich auf.', text: 'Starte die Aufnahme und dreh dein Handy dabei. Danach siehst du beide Versionen nebeneinander.', sim: 'Starte die Aufnahme und beweg dabei den Regler. Danach siehst du beide Versionen nebeneinander.' },
 ];
-let demo = null; // { step, since, reached, clip, compare }
+let demo = null; // { step, since, reached, finished }
 
 function setMode(next) {
   mode = next;
-  for (const b of document.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', b.dataset.mode === next);
+  for (const b of modeButtons) b.setAttribute('aria-pressed', b.dataset.mode === next);
 }
 
 function startDemo() {
-  if (demo?.compare) canvas.width /= 2;
-  demo = { clip: [], compare: false };
-  for (const id of ['modes', 'record', 'save', 'replayDemo', 'tuning', 'labels', 'coachAgain']) $(id).hidden = true;
-  for (const id of ['coach', 'coachProgress']) $(id).hidden = false;
+  demo = {};
+  closeResult();
+  for (const id of ['save', 'replayDemo', 'tuning', 'coachAgain']) $(id).hidden = true;
+  for (const id of ['coach', 'modes']) $(id).hidden = false;
   $('simRow').hidden = history.length > 0;
-  $('status').textContent = message;
   $('coachEnd').textContent = 'Demo überspringen';
   showStep(0);
 }
@@ -292,71 +303,76 @@ function showStep(i) {
   const step = STEPS[i];
   Object.assign(demo, { step: i, since: performance.now(), reached: 0 });
   setMode(step.mode);
+  for (const b of modeButtons) {
+    const tap = step.goal === 'switch' && b.dataset.mode === 'lock';
+    b.disabled = !tap && b.dataset.mode !== step.mode;
+    b.classList.toggle('tap', tap);
+  }
   $('coachTitle').textContent = step.title;
-  $('coachText').textContent = history.length ? step.text : step.sim;
+  $('coachText').textContent = !history.length && step.sim || step.text;
+  $('coachProgress').hidden = step.goal === 'switch' || step.goal === 'record';
+  $('record').hidden = step.goal !== 'record';
 }
 
-function coach(now, view) {
-  const step = STEPS[demo.step], tilt = tiltNow(), size = abs(tilt);
-  if (step.keep) {
-    keepFrame(now, view, tilt);
-    // Still waiting for the turn: keep only half a second of lead-in.
-    if (step.goal === 'turn' && size < UPRIGHT) demo.clip.splice(0, demo.clip.length - 8);
-  }
-
+function coach() {
+  const { goal } = STEPS[demo.step], tilt = tiltNow(), size = abs(tilt);
   // First turn: clockwise. On the way back: against the current tilt.
-  $('arrow').classList.toggle('left', step.goal === 'up' && tilt < 0);
-  $('arrow').toggleAttribute('hidden', step.goal === 'up' && size < UPRIGHT);
-  $('coachProgress').value = step.goal === 'turn' ? size / TURN : 1 - (size - UPRIGHT) / (TURN - UPRIGHT);
+  $('arrow').classList.toggle('left', goal === 'up' && tilt < 0);
+  $('arrow').toggleAttribute('hidden', !(goal === 'turn' || (goal === 'up' && size > UPRIGHT)));
+  if (goal === 'record') return;
+  if (goal === 'switch') { if (mode !== 'off') showStep(demo.step + 1); return; }
+  $('coachProgress').value = goal === 'turn' ? size / TURN : 1 - (size - UPRIGHT) / (TURN - UPRIGHT);
 
   // Held for a moment, and the text stood long enough to read.
-  const done = step.goal === 'turn' ? size >= TURN : size <= UPRIGHT;
+  const done = goal === 'turn' ? size >= TURN : size <= UPRIGHT;
   if (!done) { demo.reached = 0; return; }
   demo.reached ||= performance.now();
-  if (performance.now() - demo.reached < 400 || performance.now() - demo.since < 2000) return;
-  if (demo.step + 1 < STEPS.length) showStep(demo.step + 1); else showComparison();
+  if (performance.now() - demo.reached >= 400 && performance.now() - demo.since >= 2000) showStep(demo.step + 1);
 }
 
-function keepFrame(now, view, tilt) {
-  const last = demo.clip.at(-1);
-  if (demo.clip.length >= 150 || (last && now - last.t < 60)) return; // about 10 s
-  const image = document.createElement('canvas');
-  const scale = 360 / min(video.videoWidth, video.videoHeight);
-  image.width = Math.round(video.videoWidth * scale);
-  image.height = Math.round(video.videoHeight * scale);
-  image.getContext('2d').drawImage(video, 0, 0, image.width, image.height);
-  // An unlocked camera is fixed to the phone, so undo what the browser's auto-rotation did to the picture.
-  demo.clip.push({ t: now, image, normal: history.length ? -screenAngle() : tilt, locked: view.roll });
+// The comparison video: two copies of the picture next to each other.
+const pair = document.createElement('canvas'), pairContext = pair.getContext('2d');
+
+function addPanel(index, label, background, color) {
+  const w = pair.width / 2, x = index * w;
+  pairContext.drawImage(canvas, x, 0, w, pair.height);
+  pairContext.font = '600 30px system-ui, sans-serif';
+  pairContext.textAlign = 'center';
+  pairContext.textBaseline = 'middle';
+  const width = pairContext.measureText(label).width + 36;
+  pairContext.fillStyle = background;
+  pairContext.fillRect(x + (w - width) / 2, 20, width, 54);
+  pairContext.fillStyle = color;
+  pairContext.fillText(label, x + w / 2, 48);
 }
 
-function showComparison() {
-  demo.compare = true;
-  canvas.width *= 2;
-  $('arrow').toggleAttribute('hidden', true);
-  for (const id of ['coachProgress', 'simRow']) $(id).hidden = true;
-  for (const id of ['labels', 'coachAgain']) $(id).hidden = false;
+function showResult(url) {
+  demo.finished = true;
+  canvas.hidden = true;
+  $('result').src = url;
+  $('result').hidden = false;
+  $('result').play().catch(() => {}); // the controls are there if autoplay is blocked
+  for (const id of ['modes', 'record', 'simRow']) $(id).hidden = true;
+  $('coachAgain').hidden = false;
+  $('status').textContent = message;
   $('coachTitle').textContent = 'Das ist der Unterschied.';
-  $('coachText').textContent = 'Beide Videos zeigen dieselbe Drehung. Nur mit Horizontal Lock bleibt das Bild gerade.';
+  $('coachText').textContent = 'Links deine normale Kamera, rechts Horizontal Lock. Beides ist dieselbe Aufnahme.';
   $('coachEnd').textContent = 'Zur Kamera';
 }
 
-function paintComparison(now) {
-  const { clip } = demo, start = clip[0].t;
-  const t = start + (now - start) % (clip.at(-1).t - start + 800); // short pause before it repeats
-  const { image, normal, locked } = clip.findLast(f => f.t <= t) ?? clip[0];
-  const half = canvas.width / 2;
-  // Same crop on both sides. The canvas is mirrored by CSS, so "right" in GL appears on the left.
-  paint(image, image.width, image.height, { roll: normal, sx: 0, sy: 0 }, 'lock', half, half);
-  paint(image, image.width, image.height, { roll: locked, sx: 0, sy: 0 }, 'lock', 0, half);
-  $('labels').style.top = canvas.offsetTop + 8 + 'px';
+function closeResult() {
+  $('result').pause();
+  $('result').hidden = true;
+  canvas.hidden = false;
 }
 
 function endDemo() {
-  if (demo?.compare) canvas.width /= 2;
   demo = null;
-  for (const id of ['coach', 'labels']) $(id).hidden = true;
+  closeResult();
+  $('coach').hidden = true;
   $('arrow').toggleAttribute('hidden', true);
   for (const id of ['modes', 'record', 'replayDemo']) $(id).hidden = false;
+  for (const b of modeButtons) { b.disabled = false; b.classList.remove('tap'); }
   $('simRow').hidden = history.length > 0;
   $('tuning').hidden = !history.length;
   setMode('lock');
@@ -415,6 +431,8 @@ async function start(withDemo) {
     const tall = video.videoHeight > video.videoWidth;
     canvas.width = tall ? 720 : 1280;
     canvas.height = tall ? 1280 : 720;
+    pair.width = canvas.width * 1.5; // two panels at 3/4 size
+    pair.height = canvas.height * 0.75;
     if (!gl) initGl();
     navigator.wakeLock?.request('screen').catch(() => {});
     $('intro').hidden = true;
@@ -433,7 +451,7 @@ async function start(withDemo) {
 }
 $('demo').onclick = () => start(true);
 $('start').onclick = () => start(false);
-for (const button of document.querySelectorAll('[data-mode]')) button.onclick = () => setMode(button.dataset.mode);
+for (const button of modeButtons) button.onclick = () => setMode(button.dataset.mode);
 
 // ---- Recording ----
 let recorder = null, recordingSince = 0;
@@ -442,7 +460,7 @@ $('record').onclick = () => {
   if (recorder) return recorder.stop();
   const type = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm']
     .find(t => MediaRecorder.isTypeSupported(t));
-  const output = canvas.captureStream(30);
+  const output = (demo ? pair : canvas).captureStream(30);
   stream.getAudioTracks().forEach(t => output.addTrack(t));
   const chunks = [];
   try {
@@ -454,16 +472,17 @@ $('record').onclick = () => {
       const link = $('save');
       if (link.href) URL.revokeObjectURL(link.href);
       link.href = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType }));
-      link.download = `horizon_${Date.now()}.${extension}`;
+      link.download = `horizon_${demo ? 'vergleich_' : ''}${Date.now()}.${extension}`;
       link.hidden = false;
       recorder = null;
       $('record').textContent = 'Aufnahme starten';
-      $('replayDemo').disabled = false;
+      $('replayDemo').disabled = $('coachEnd').disabled = false;
+      if (demo) showResult(link.href);
     };
     recorder.start(1000);
     recordingSince = performance.now();
     $('save').hidden = true;
-    $('replayDemo').disabled = true;
+    $('replayDemo').disabled = $('coachEnd').disabled = true;
     $('record').textContent = 'Aufnahme stoppen';
   } catch (e) {
     recorder = null;
