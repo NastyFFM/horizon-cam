@@ -8,17 +8,18 @@
 <style>
   :root { color-scheme: dark; --bg:#0d0f12; --panel:#171a1f; --line:#343a43; --text:#f1f3f5; --dim:#a9b1bb; --accent:#ffc53d; --rec:#ff5147; }
   * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; }
+  html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); }
   body { display: flex; flex-direction: column; height: 100dvh; background: var(--bg); color: var(--text); font: 16px/1.4 system-ui, sans-serif; }
   main { flex: 1 1 0; min-height: 0; position: relative; overflow: hidden; display: grid; place-items: center; }
   /* Out of flow, so the picture can never push into the controls. */
   #canvas, #result { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   #canvas { transform: scaleX(-1); } /* mirrored preview, un-mirrored file */
-  #video { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  /* Must stay rendered: Safari stops updating hidden videos and canvases. */
+  #video, #pair { position: absolute; width: 1px; height: 1px; opacity: .01; pointer-events: none; }
   #intro { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; }
   #intro h1 { margin: 0; font-size: 32px; letter-spacing: -.02em; }
   #intro p { margin: 0; max-width: 36ch; color: var(--dim); }
-  footer { flex: none; display: grid; gap: 10px; justify-items: center; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: var(--panel); }
+  footer { flex: none; display: grid; gap: 10px; justify-items: center; padding: 12px 16px calc(12px + max(env(safe-area-inset-bottom), env(safe-area-inset-left), env(safe-area-inset-right))); background: var(--panel); }
   #status { margin: 0; min-height: 1.4em; color: var(--dim); font-size: 14px; text-align: center; font-variant-numeric: tabular-nums; }
   .modes { display: flex; width: 100%; max-width: 480px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
   button { font: inherit; color: inherit; cursor: pointer; min-height: 44px; border: 0; background: none; }
@@ -63,6 +64,7 @@
 </head>
 <body>
 <main>
+  <canvas id="pair" aria-hidden="true"></canvas>
   <canvas id="canvas" hidden aria-label="Camera preview"></canvas>
   <video id="video" playsinline muted></video>
   <video id="result" playsinline muted loop controls hidden aria-label="Your video: normal camera on the left, Horizontal Lock on the right"></video>
@@ -75,6 +77,7 @@
     <p>Selfie video that stays level. On a phone, the lock uses the motion sensors. On a computer, you simulate the tilt.</p>
     <button id="demo" class="primary">Start Horizontal Lock demo</button>
     <button id="start" class="plain">Go straight to the camera</button>
+    <p id="iosHint" hidden>For the smoothest demo, turn on Portrait Orientation Lock in Control Center.</p>
     <p>Picture and sound stay on your device.</p>
   </div>
 </main>
@@ -110,6 +113,9 @@ const $ = id => document.getElementById(id);
 const { hypot, sin, cos, tan, atan, atan2, sqrt, min, max, abs, PI } = Math;
 const clamp = (x, a, b) => min(b, max(a, x));
 const wrap = a => atan2(sin(a), cos(a));
+const touch = matchMedia('(pointer: coarse)').matches;
+// iPads call themselves Macs.
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
 // ---- Horizon tracking. Same maths and tuning as Horizon.kt; explanations live there. ----
 const MAX_SWAY = 0.105, SWAY_TAU = 0.6, ACCEL_TAU = 2, ACCEL_GATE = 1, GRAVITY = 9.81;
@@ -179,11 +185,13 @@ function viewAt(t, steadied) {
 // Output quad (-1..1) -> raw, un-mirrored video (0..1), homogeneous. w, h, focal in units of the video's short side.
 function cropMatrix(view, mode, focal, w, h, aspect) {
   const diagonal = hypot(1, aspect);
-  const height = mode === 'off' ? min(h, w / aspect)
+  // "off" only ever turns in quarter steps, to undo the browser's own rotation.
+  const [ow, oh] = abs(sin(view.roll)) > 0.7 ? [h, w] : [w, h];
+  const height = mode === 'off' ? min(oh, ow / aspect)
     : mode === 'lock' ? 1 / diagonal
     : 2 * focal * tan(atan(0.5 / focal) - MAX_SWAY) / diagonal;
   const hx = -height * aspect / 2, hy = height / 2;
-  const r = mode === 'off' ? 0 : view.roll, s = sin(r), c = cos(r);
+  const s = sin(view.roll), c = cos(view.roll);
   const x = mode === 'plus' ? view.sx : 0, y = mode === 'plus' ? view.sy : 0;
   const [right, top] = axes(x, y);
   const project = (px, py, pz, k) => [k * (pz / 2 - px / w), k * (pz / 2 + py / h), 0, k * pz];
@@ -231,15 +239,28 @@ function initGl() {
 const modeButtons = document.querySelectorAll('[data-mode]');
 let mode = 'lock', message = '', lastStatus = 0;
 
-const screenAngle = () => (screen.orientation?.angle ?? window.orientation ?? 0) * PI / 180;
+/** How far the browser has rotated the page (and the camera picture) away from the phone's portrait edge. */
+const screenAngle = () => (window.orientation ?? screen.orientation?.angle ?? 0) * PI / 180;
+
+// iPhones cannot lock the orientation, so turn the page back: it then stays fixed to the phone like in an app.
+let rotatedAt = -1e9;
+function pinPage() {
+  rotatedAt = performance.now();
+  const o = Math.round(screenAngle() * 180 / PI), style = document.body.style;
+  if (!stream || !touch || o % 180 === 0) { style.cssText = ''; return; }
+  style.cssText = `position: fixed; left: 50%; top: 50%; width: ${innerHeight}px; height: ${innerWidth}px;
+    transform: translate(-50%, -50%) rotate(${-o}deg)`;
+}
+addEventListener('resize', pinPage);
+addEventListener('orientationchange', pinPage);
 /** Phone tilt in radians, or the slider where there are no sensors. */
 const tiltNow = () => history.length ? roll : $('sim').value * PI / 180;
 
 function paint(view, crop) {
   const short = min(video.videoWidth, video.videoHeight);
   const w = video.videoWidth / short, h = video.videoHeight / short;
-  // ponytail: browsers hide the focal length; 0.735 x the long side fits the S24 Ultra, the slider covers the rest.
-  const focal = 0.735 * max(w, h) * $('focal').value / 100;
+  // ponytail: browsers hide the focal length; these fit the S24 Ultra and a 23 mm iPhone, the slider covers the rest.
+  const focal = (ios ? 0.665 : 0.735) * max(w, h) * $('focal').value / 100;
   gl.viewport(0, 0, canvas.width, canvas.height);
   gl.uniformMatrix4fv(matrixLocation, false, cropMatrix(view, crop, focal, w, h, canvas.width / canvas.height));
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -249,21 +270,27 @@ function draw(now, frame) {
   schedule();
   if (video.readyState < 2) return;
   if (demo?.finished) return;
+  // Right after the page turns, picture and angle can disagree for a few frames. Keep the last good one.
+  const sideways = abs(sin(screenAngle())) > 0.5;
+  if (touch && now - rotatedAt < 500 && sideways !== (video.videoWidth > video.videoHeight)) return;
   let view, crop = mode;
-  if (history.length) {
+  const fixed = -screenAngle(); // roll of a camera that is simply fixed to the phone
+  if (history.length && mode === 'off') {
+    view = { roll: fixed, sx: 0, sy: 0 };
+  } else if (history.length) {
     // captureTime is exact where it exists; otherwise assume a typical 50 ms camera delay.
-    const t = (frame?.captureTime ?? performance.now() - 50) + Number($('sync').value);
+    const clock = performance.now(), age = clock - frame?.captureTime;
+    const t = (age >= 0 && age < 500 ? frame.captureTime : clock - 50) + Number($('sync').value);
     view = viewAt(t, mode === 'plus');
   } else {
     // No sensors: "Off" shows the simulated tilt, the lock modes show it corrected.
     const tilt = tiltNow();
-    view = { roll: mode === 'off' ? tilt : 0, sx: 0, sy: 0 };
+    view = { roll: wrap(fixed + (mode === 'off' ? tilt : 0)), sx: 0, sy: 0 };
     if (mode === 'off' && tilt) crop = 'lock';
   }
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video);
   if (demo && recorder) {
-    // An unlocked camera is fixed to the phone, so undo what the browser's auto-rotation did to the picture.
-    paint({ roll: history.length ? -screenAngle() : tiltNow(), sx: 0, sy: 0 }, 'lock'); // same zoom on both sides
+    paint({ roll: wrap(fixed + (history.length ? 0 : tiltNow())), sx: 0, sy: 0 }, 'lock'); // same zoom on both sides
     addPanel(0, 'Normal camera', '#000000b0', '#fff');
   }
   paint(view, crop);
@@ -339,7 +366,7 @@ function coach() {
 }
 
 // The comparison video: two copies of the picture next to each other.
-const pair = document.createElement('canvas'), pairContext = pair.getContext('2d');
+const pair = $('pair'), pairContext = pair.getContext('2d');
 
 function addPanel(index, label, background, color) {
   const w = pair.width / 2, x = index * w;
@@ -391,7 +418,6 @@ $('coachEnd').onclick = endDemo;
 
 // ---- Start ----
 let stream;
-const touch = matchMedia('(pointer: coarse)').matches;
 
 async function openCamera() {
   const size = touch ? { width: { ideal: 1920 }, height: { ideal: 1440 } } : { width: { ideal: 1920 }, height: { ideal: 1080 } };
@@ -408,10 +434,9 @@ async function openCamera() {
 
 async function startSensors() {
   // iOS asks for permission and reports gravity with the opposite sign.
-  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (typeof DeviceMotionEvent === 'undefined') return;
   if (DeviceMotionEvent.requestPermission && await DeviceMotionEvent.requestPermission().catch(() => 'denied') !== 'granted') {
-    message = 'Motion sensors not allowed';
+    message = 'Motion sensors not allowed. Reload the page and tap Allow.';
     return;
   }
   const sign = ios ? -1 : 1, rad = PI / 180;
@@ -433,11 +458,11 @@ async function start(withDemo) {
     stream = await openCamera();
     video.srcObject = stream;
     await video.play();
-    if (touch) {
+    if (touch && !ios) {
       // Keeps the picture from jumping when the phone turns. Not every browser can do this.
       document.documentElement.requestFullscreen?.().then(() => screen.orientation.lock('portrait')).catch(() => {});
     }
-    const tall = video.videoHeight > video.videoWidth;
+    const tall = touch || video.videoHeight > video.videoWidth;
     canvas.width = tall ? 720 : 1280;
     canvas.height = tall ? 1280 : 720;
     pair.width = canvas.width * 1.5; // two panels at 3/4 size
@@ -446,6 +471,7 @@ async function start(withDemo) {
     navigator.wakeLock?.request('screen').catch(() => {});
     $('intro').hidden = true;
     canvas.hidden = false;
+    pinPage();
     $('record').disabled = !window.MediaRecorder;
     if (!window.MediaRecorder) message = 'Recording is not supported here';
     schedule();
@@ -458,12 +484,20 @@ async function start(withDemo) {
     $('start').disabled = $('demo').disabled = false;
   }
 }
+$('iosHint').hidden = !ios;
 $('demo').onclick = () => start(true);
 $('start').onclick = () => start(false);
 for (const button of modeButtons) button.onclick = () => setMode(button.dataset.mode);
 
 // ---- Recording ----
-let recorder = null, recordingSince = 0;
+let recorder = null, recordingSince = 0, savedFile = null;
+
+// On iOS a download lands in Files; the share sheet offers "Save Video" for Photos.
+$('save').onclick = e => {
+  if (!ios || !navigator.canShare?.({ files: [savedFile] })) return;
+  e.preventDefault();
+  navigator.share({ files: [savedFile] }).catch(() => {}); // closing the sheet is fine
+};
 
 $('record').onclick = () => {
   if (recorder) return recorder.stop();
@@ -480,8 +514,10 @@ $('record').onclick = () => {
       output.getVideoTracks().forEach(t => t.stop()); // not the audio track, the next take needs it
       const link = $('save');
       if (link.href) URL.revokeObjectURL(link.href);
-      link.href = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType }));
-      link.download = `horizon_${demo ? 'comparison_' : ''}${Date.now()}.${extension}`;
+      const name = `horizon_${demo ? 'comparison_' : ''}${Date.now()}.${extension}`;
+      savedFile = new File(chunks, name, { type: recorder.mimeType.split(';')[0] });
+      link.href = URL.createObjectURL(savedFile);
+      link.download = name;
       link.hidden = false;
       recorder = null;
       $('record').textContent = 'Start recording';
